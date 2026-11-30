@@ -14,6 +14,7 @@ import readUrl from './assets/dafeiyu/notail_read.png';
 import teaUrl from './assets/dafeiyu/notail_tea.png';
 import tsunUrl from './assets/dafeiyu/notail_tsun.png';
 import headsetUrl from './assets/dafeiyu/prop_headset.png';
+import capeUrl from './assets/dafeiyu/prop_cape.png';
 import bookUrl from './assets/dafeiyu/prop_book.png';
 import teacupUrl from './assets/dafeiyu/prop_teacup.png';
 
@@ -32,7 +33,7 @@ type DaFeiYuExpr =
   | 'tea'
   | 'tsun';
 /** Hand-held props, plus the headset overlay (a 224x278 layer drawn on top of any frame). */
-type DaFeiYuProp = 'cola' | 'popcorn' | 'book' | 'teacup' | 'headset';
+type DaFeiYuProp = 'cola' | 'popcorn' | 'book' | 'teacup' | 'headset' | 'cape';
 
 export interface DaFeiYuLayout {
   logicalW: number;
@@ -293,6 +294,7 @@ export class DaFeiYuRenderer {
         book: mk(bookUrl),
         teacup: mk(teacupUrl),
         headset: mk(headsetUrl),
+        cape: mk(capeUrl),
       };
     }
     return this.props;
@@ -1312,17 +1314,7 @@ export class DaFeiYuRenderer {
         ctx.rect(0, 0, layout.logicalW, layout.kbCenterY - layout.kbHeight * 0.36);
         ctx.clip();
       }
-      ctx.translate(g.charCenterX, g.pivotY);
-      ctx.rotate(this.bodyTilt + this.dragSwing);
-      // Wake-up stretch: a slow tall reach, on top of the usual key-press squash
-      const stretchS =
-        this.act && this.act.kind === 'stretch'
-          ? Math.sin(Math.PI * Math.min(1, (now - this.act.t0) / this.act.dur))
-          : 0;
-      ctx.scale(
-        (1 + this.bodyBob * 0.022) * (1 - stretchS * 0.03),
-        (1 - this.bodyBob * 0.018) * (1 + stretchS * 0.045),
-      );
+      this.applyBodyTransform(ctx, g, now);
       ctx.drawImage(img, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
 
       // Live2D eye gaze toward mouse/keyboard when eyes are open
@@ -1376,6 +1368,21 @@ export class DaFeiYuRenderer {
       }
       ctx.restore();
     }
+  }
+
+  /** Moves the canvas into the body sprite's frame (tilt, drag swing, bob and stretch squash). */
+  private applyBodyTransform(ctx: CanvasRenderingContext2D, g: { charCenterX: number; pivotY: number }, now: number): void {
+    ctx.translate(g.charCenterX, g.pivotY);
+    ctx.rotate(this.bodyTilt + this.dragSwing);
+    // Wake-up stretch: a slow tall reach, on top of the usual key-press squash
+    const stretchS =
+      this.act && this.act.kind === 'stretch'
+        ? Math.sin(Math.PI * Math.min(1, (now - this.act.t0) / this.act.dur))
+        : 0;
+    ctx.scale(
+      (1 + this.bodyBob * 0.022) * (1 - stretchS * 0.03),
+      (1 - this.bodyBob * 0.018) * (1 + stretchS * 0.045),
+    );
   }
 
   /** 0..1 while she lifts the teacup to her lips (one sip every 9s during tea time). */
@@ -1708,6 +1715,21 @@ export class DaFeiYuRenderer {
       mouseMode ? 86 : 72,
     );
 
+    // Sailor-collar cape: a 224x278 overlay aligned with the body sprite, drawn over the arms so
+    // they seem to come out from under it. Not while peeking from the screen edge.
+    if ((layout.peekAmount ?? 0) < 0.05) {
+      const cape = this.ensureProps().cape;
+      if (cape.complete && cape.naturalWidth > 0) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, layout.logicalW, layout.kbCenterY - layout.kbHeight * 0.36);
+        ctx.clip();
+        this.applyBodyTransform(ctx, g, now);
+        ctx.drawImage(cape, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
+        ctx.restore();
+      }
+    }
+
     if (heldProp) {
       const img = this.ensureProps()[heldProp];
       if (img.complete && img.naturalWidth > 0) {
@@ -1945,15 +1967,15 @@ export class DaFeiYuRenderer {
     const wx = sx + ux * wristDist;
     const wy = sy + uy * wristDist;
     const rSh = 9.2;
-    const rCuff = 12.0;
+    const rCuff = 13.5;
     const midX = (sx + wx) * 0.5 + nx * (sgn * 2.5);
     const midY = (sy + wy) * 0.5 + ny * (sgn * 2.5);
 
     ctx.save();
     const grad = ctx.createLinearGradient(sx, sy, wx, wy);
-    grad.addColorStop(0, '#1c1a1a');
-    grad.addColorStop(0.65, '#262220');
-    grad.addColorStop(1, '#332c28');
+    grad.addColorStop(0, '#fbf7f0');
+    grad.addColorStop(0.65, '#f3ebdf');
+    grad.addColorStop(1, '#e8dccb');
 
     ctx.beginPath();
     ctx.moveTo(sx + nx * rSh, sy + ny * rSh);
@@ -1968,7 +1990,7 @@ export class DaFeiYuRenderer {
     ctx.arc(sx, sy, rSh, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#141211';
+    ctx.strokeStyle = '#6e5442';
     ctx.lineWidth = 2.4;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -1982,23 +2004,32 @@ export class DaFeiYuRenderer {
     ctx.save();
     ctx.translate(sx + ux * trimDist, sy + uy * trimDist);
     ctx.rotate(ang + Math.PI / 2);
-    ctx.strokeStyle = 'rgba(205, 212, 232, 0.85)';
-    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(196, 150, 84, 0.9)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(-rCuff + 2, 0);
     ctx.lineTo(rCuff - 2, 0);
+    ctx.moveTo(-rCuff + 2.5, -2.4);
+    ctx.lineTo(rCuff - 2.5, -2.4);
     ctx.stroke();
-    ctx.fillStyle = '#e7c67b';
+    // little brown ribbon tie on the cuff
+    ctx.strokeStyle = '#8a5a34';
+    ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.arc(0, 0, 1.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.ellipse(-2.4, 1.2, 2.2, 1.3, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(2.4, 1.2, 2.2, 1.3, 0.5, 0, Math.PI * 2);
+    ctx.moveTo(-0.6, 1.6);
+    ctx.lineTo(-1.8, 5.0);
+    ctx.moveTo(0.6, 1.6);
+    ctx.lineTo(1.8, 5.0);
+    ctx.stroke();
     ctx.restore();
 
     ctx.save();
     ctx.translate(wx, wy);
     ctx.rotate(ang + Math.PI / 2);
     ctx.fillStyle = '#f8f9fe';
-    ctx.strokeStyle = '#2a2420';
+    ctx.strokeStyle = '#6e5442';
     ctx.lineWidth = 1.8;
     for (let i = -2; i <= 2; i++) {
       ctx.beginPath();
@@ -2068,9 +2099,9 @@ export class DaFeiYuRenderer {
 
       // 1) Navy sailor sleeve stub emerging from behind the vertical screen border (x = -18 .. +5.2)
       const sleeveGrad = ctx.createLinearGradient(-18, 0, 5.2, 0);
-      sleeveGrad.addColorStop(0, '#1c1a1a');
-      sleeveGrad.addColorStop(0.55, '#262220');
-      sleeveGrad.addColorStop(1, '#332c28');
+      sleeveGrad.addColorStop(0, '#e8dccb');
+      sleeveGrad.addColorStop(0.55, '#f3ebdf');
+      sleeveGrad.addColorStop(1, '#fbf7f0');
 
       ctx.fillStyle = sleeveGrad;
       ctx.beginPath();
@@ -2081,7 +2112,7 @@ export class DaFeiYuRenderer {
       ctx.closePath();
       ctx.fill();
 
-      ctx.strokeStyle = '#141211';
+      ctx.strokeStyle = '#6e5442';
       ctx.lineWidth = 2.2;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -2093,20 +2124,20 @@ export class DaFeiYuRenderer {
       ctx.stroke();
 
       // Subtle silver sailor cuff trim + tiny gold button right inside the border edge
-      ctx.strokeStyle = 'rgba(205, 212, 232, 0.85)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(196, 150, 84, 0.9)';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
       ctx.moveTo(2.0, -9.4);
       ctx.lineTo(2.0, 9.4);
       ctx.stroke();
-      ctx.fillStyle = '#e7c67b';
+      ctx.fillStyle = '#8a5a34';
       ctx.beginPath();
       ctx.arc(2.0, 0, 1.5, 0, Math.PI * 2);
       ctx.fill();
 
       // 2) Scalloped white ruffled lace cuff flush along the border edge
       ctx.fillStyle = '#f8f9fe';
-      ctx.strokeStyle = '#2a2420';
+      ctx.strokeStyle = '#6e5442';
       ctx.lineWidth = 1.8;
       for (let i = -2; i <= 2; i++) {
         ctx.beginPath();
