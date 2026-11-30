@@ -14,7 +14,6 @@ import readUrl from './assets/dafeiyu/notail_read.png';
 import teaUrl from './assets/dafeiyu/notail_tea.png';
 import tsunUrl from './assets/dafeiyu/notail_tsun.png';
 import headsetUrl from './assets/dafeiyu/prop_headset.png';
-import capeUrl from './assets/dafeiyu/prop_cape.png';
 import bookUrl from './assets/dafeiyu/prop_book.png';
 import teacupUrl from './assets/dafeiyu/prop_teacup.png';
 
@@ -33,7 +32,7 @@ type DaFeiYuExpr =
   | 'tea'
   | 'tsun';
 /** Hand-held props, plus the headset overlay (a 224x278 layer drawn on top of any frame). */
-type DaFeiYuProp = 'cola' | 'popcorn' | 'book' | 'teacup' | 'headset' | 'cape';
+type DaFeiYuProp = 'cola' | 'popcorn' | 'book' | 'teacup' | 'headset';
 
 export interface DaFeiYuLayout {
   logicalW: number;
@@ -294,7 +293,6 @@ export class DaFeiYuRenderer {
         book: mk(bookUrl),
         teacup: mk(teacupUrl),
         headset: mk(headsetUrl),
-        cape: mk(capeUrl),
       };
     }
     return this.props;
@@ -1715,20 +1713,12 @@ export class DaFeiYuRenderer {
       mouseMode ? 86 : 72,
     );
 
-    // Sailor-collar cape: a 224x278 overlay aligned with the body sprite, drawn over the arms so
-    // they seem to come out from under it. Not while peeking from the screen edge.
+    // Outer cape flaps ride on the upper arms and swing with them (the sailor collar is part of the body sprite).
     if ((layout.peekAmount ?? 0) < 0.05) {
-      const cape = this.ensureProps().cape;
-      if (cape.complete && cape.naturalWidth > 0) {
-        ctx.save();
-        ctx.beginPath();
-        ctx.rect(0, 0, layout.logicalW, layout.kbCenterY - layout.kbHeight * 0.36);
-        ctx.clip();
-        this.applyBodyTransform(ctx, g, now);
-        ctx.drawImage(cape, -g.drawW * 0.5, -g.drawH + g.pivotOff, g.drawW, g.drawH);
-        ctx.restore();
-      }
+      this.drawShoulderCape(ctx, shL.x, shL.y, this.leftHand.x, this.leftHand.y, 'left');
+      this.drawShoulderCape(ctx, shR.x, shR.y, this.rightHand.x, this.rightHand.y, 'right');
     }
+
 
     if (heldProp) {
       const img = this.ensureProps()[heldProp];
@@ -1937,6 +1927,81 @@ export class DaFeiYuRenderer {
     ctx.fill();
 
     ctx.restore();
+    ctx.restore();
+  }
+
+  private static capeEmblemPath: Path2D | null = null;
+  /** Orange starburst emblem on the outer cape, as a 24x24 path. */
+  private static capeEmblem(): Path2D {
+    if (!DaFeiYuRenderer.capeEmblemPath) {
+      DaFeiYuRenderer.capeEmblemPath = new Path2D(
+        'M4.709 15.955l4.72-2.647.08-.23-.08-.128H9.2l-.79-.048-2.698-.073-2.339-.097-2.266-.122-.571-.121L0 11.784l.055-.352.48-.321.686.06 1.52.103 2.278.158 1.652.097 2.449.255h.389l.055-.157-.134-.098-.103-.097-2.358-1.596-2.552-1.688-1.336-.972-.724-.491-.364-.462-.158-1.008.656-.722.881.06.225.061.893.686 1.908 1.476 2.491 1.833.365.304.145-.103.019-.073-.164-.274-1.355-2.446-1.446-2.49-.644-1.032-.17-.619a2.97 2.97 0 01-.104-.729L6.283.134 6.696 0l.996.134.42.364.62 1.414 1.002 2.229 1.555 3.03.456.898.243.832.091.255h.158V9.01l.128-1.706.237-2.095.23-2.695.08-.76.376-.91.747-.492.584.28.48.685-.067.444-.286 1.851-.559 2.903-.364 1.942h.212l.243-.242.985-1.306 1.652-2.064.73-.82.85-.904.547-.431h1.033l.76 1.129-.34 1.166-1.064 1.347-.881 1.142-1.264 1.7-.79 1.36.073.11.188-.02 2.856-.606 1.543-.28 1.841-.315.833.388.091.395-.328.807-1.969.486-2.309.462-3.439.813-.042.03.049.061 1.549.146.662.036h1.622l3.02.225.79.522.474.638-.079.485-1.215.62-1.64-.389-3.829-.91-1.312-.329h-.182v.11l1.093 1.068 2.006 1.81 2.509 2.33.127.578-.322.455-.34-.049-2.205-1.657-.851-.747-1.926-1.62h-.128v.17l.444.649 2.345 3.521.122 1.08-.17.353-.608.213-.668-.122-1.374-1.925-1.415-2.167-1.143-1.943-.14.08-.674 7.254-.316.37-.729.28-.607-.461-.322-.747.322-1.476.389-1.924.315-1.53.286-1.9.17-.632-.012-.042-.14.018-1.434 1.967-2.18 2.945-1.726 1.845-.414.164-.717-.37.067-.662.401-.589 2.388-3.036 1.44-1.882.93-1.086-.006-.158h-.055L4.132 18.56l-1.13.146-.487-.456.061-.746.231-.243 1.908-1.312-.006.006z',
+      );
+    }
+    return DaFeiYuRenderer.capeEmblemPath;
+  }
+
+  /** Outer cape flap (with the orange sunburst), sitting on the upper arm and turning with it. */
+  private drawShoulderCape(
+    ctx: CanvasRenderingContext2D,
+    sx: number,
+    sy: number,
+    targetX: number,
+    targetY: number,
+    side: 'left' | 'right',
+  ): void {
+    const ang = Math.atan2(targetY - sy, targetX - sx);
+    const o = side === 'left' ? 1 : -1; // local +y points away from the body
+    ctx.save();
+    ctx.translate(sx, sy);
+    ctx.rotate(ang);
+    const hem = 22;
+    // Like the flap in the art: rounded over the shoulder, the outer edge sweeping out to a
+    // pointed tip, and the hem running diagonally back up to the body side.
+    const shape = () => {
+      ctx.beginPath();
+      ctx.moveTo(-6, -10 * o);
+      ctx.quadraticCurveTo(-12, -1 * o, -6, 9 * o);
+      ctx.quadraticCurveTo(hem * 0.5, 13 * o, hem + 3, 25 * o);
+      ctx.quadraticCurveTo(hem + 1, 6 * o, hem - 6, -10 * o);
+      ctx.quadraticCurveTo(hem * 0.35, -12 * o, -6, -10 * o);
+      ctx.closePath();
+    };
+    const grad = ctx.createLinearGradient(-8, 0, hem, 0);
+    grad.addColorStop(0, '#fffaf2');
+    grad.addColorStop(1, '#efe4d2');
+    shape();
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.save();
+    shape();
+    ctx.clip();
+    // Two thin gold lines following the hem
+    ctx.strokeStyle = 'rgba(200, 156, 86, 0.95)';
+    ctx.lineWidth = 1.1;
+    for (const d of [3.0, 5.4]) {
+      ctx.beginPath();
+      ctx.moveTo(hem + 3 - d * 1.1, 27 * o);
+      ctx.quadraticCurveTo(hem + 1 - d, 6 * o, hem - 6 - d, -12 * o);
+      ctx.stroke();
+    }
+    // Orange starburst emblem in the middle of the outer side (24x24 path, centred and scaled)
+    const cx = hem * 0.5;
+    const cy = 9 * o;
+    const em = 10 / 24;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(em, em);
+    ctx.translate(-12, -12);
+    ctx.fillStyle = '#D97757';
+    ctx.fill(DaFeiYuRenderer.capeEmblem());
+    ctx.restore();
+    ctx.restore();
+    shape();
+    ctx.strokeStyle = '#6e5442';
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
     ctx.restore();
   }
 
